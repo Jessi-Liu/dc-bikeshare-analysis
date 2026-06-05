@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Capital Bikeshare 2021 — Demand Dashboard</title>
+<style>
+  :root{
+    --ink:#23303a; --muted:#5f6b73; --teal:#1b9e8a; --coral:#e8743b;
+    --line:#e3e8ea; --card:#ffffff; --bg:#f6f8f8;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+       background:var(--bg);color:var(--ink);line-height:1.5;padding:28px}
+  .wrap{max-width:1080px;margin:0 auto}
+  header{margin-bottom:22px}
+  h1{font-size:26px;font-weight:600;letter-spacing:-.3px}
+  .sub{color:var(--muted);font-size:14px;margin-top:4px}
+  .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin:22px 0}
+  .kpi{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+  .kpi .v{font-size:26px;font-weight:600;color:var(--teal)}
+  .kpi .l{font-size:12.5px;color:var(--muted);margin-top:3px;text-transform:uppercase;letter-spacing:.4px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+  .card.full{grid-column:1 / -1}
+  .card h3{font-size:15px;font-weight:600;margin-bottom:14px}
+  canvas{max-height:300px}
+  .note{grid-column:1/-1;background:#fff5ef;border:1px solid #f6d2bf;border-radius:14px;
+        padding:16px 20px;font-size:13.5px;color:#7a3c1c}
+  .note b{color:#b8430f}
+  footer{margin-top:24px;color:var(--muted);font-size:12.5px;text-align:center}
+  @media(max-width:720px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>🚲 Capital Bikeshare — Washington D.C., 2021</h1>
+    <div class="sub">Demand analysis &amp; forecasting · 2.45M trips · 697 stations</div>
+  </header>
+
+  <div class="kpis">
+    <div class="kpi"><div class="v">2.45M</div><div class="l">Total trips</div></div>
+    <div class="kpi"><div class="v">697</div><div class="l">Stations</div></div>
+    <div class="kpi"><div class="v">60.5%</div><div class="l">Members</div></div>
+    <div class="kpi"><div class="v">0.68</div><div class="l">Temp ↔ rides (r)</div></div>
+    <div class="kpi"><div class="v">2.6×</div><div class="l">Q3 vs Q1 demand</div></div>
+  </div>
+
+  <div class="grid">
+    <div class="card full"><h3>Weekly average rides &amp; temperature</h3>
+      <canvas id="trend" role="img" aria-label="Weekly average rides and temperature across 2021"></canvas></div>
+
+    <div class="card"><h3>Average rides by day of week</h3>
+      <canvas id="dow" role="img" aria-label="Average rides per day of week"></canvas></div>
+
+    <div class="card"><h3>Average rides by month</h3>
+      <canvas id="mon" role="img" aria-label="Average rides per month"></canvas></div>
+
+    <div class="card full"><h3>Top 10 stations by total pickups</h3>
+      <canvas id="stations" role="img" aria-label="Top ten stations by total pickups"></canvas></div>
+
+    <div class="note">
+      <b>Analyst note:</b> 2021 was a strong post-COVID recovery year — daily demand
+      grew ~2.5× from Q1 to Q3. An earlier version of this analysis was affected by
+      data leakage (rolling-mean smoothing of out-of-fold predictions). After fixing
+      the leak, honest performance is RMSE ≈ 1,990 / R² ≈ 0.31 on a single split,
+      dropping to R² ≈ 0.02 ± 0.40 under cross-validation — the growth trend, not the
+      model, is what makes this series genuinely hard to forecast.
+    </div>
+  </div>
+
+  <footer>Built with pandas · scikit-learn · LightGBM · Chart.js — see README for the full pipeline.</footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+const WK=[[1,3017,4.1],[2,3328,4.5],[3,3073,3.3],[4,2356,0.8],[5,2550,3.4],[6,2190,0.9],[7,2020,0.5],[8,3125,6.6],[9,3577,5.0],[10,5734,12.7],[11,4509,7.5],[12,5857,15.3],[13,6860,10.3],[14,7600,17.1],[15,5960,13.3],[16,5845,12.5],[17,7033,18.9],[18,6037,16.5],[19,8012,16.3],[20,8784,22.7],[21,5938,19.2],[22,8481,22.7],[23,7341,24.8],[24,9416,24.1],[25,8864,23.4],[26,9491,26.1],[27,9024,26.9],[28,9198,28.3],[29,9416,26.2],[30,8581,26.6],[31,9210,24.2],[32,7589,27.6],[33,7625,26.5],[34,8556,27.5],[35,9196,23.6],[36,10323,23.1],[37,9386,25.3],[38,9739,21.0],[39,10628,19.8],[40,9945,21.6],[41,9941,19.6],[42,10568,16.7],[43,9024,15.9],[44,8746,8.8],[45,9627,12.2],[46,7827,8.5],[47,5015,5.9],[48,7492,8.2],[49,6680,7.7],[50,6537,9.6],[51,3730,6.5],[52,4329,9.2],[53,2512,5.0]];
+const DOW=[6145,6604,6493,6682,6876,8739,7432];
+const MON=[2902,2471,5031,6546,7433,8361,9375,8194,9732,10092,7683,5830];
+const TOP=[["Lincoln Memorial",29216],["New Hampshire Ave & T St NW",28177],["4th St & Madison Dr NW",27910],["15th & P St NW",26573],["Jefferson Dr & 14th St SW",25406],["1st & M St NE",25350],["Henry Bacon Dr & Lincoln Memorial Circle",23823],["Smithsonian-National Mall",22315],["Columbus Circle / Union Station",21038],["11th & M St NW",19942]];
+const TEAL="#1b9e8a", CORAL="#e8743b", GRID="rgba(0,0,0,.06)";
+const baseOpts={responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
+  scales:{x:{grid:{display:false},ticks:{color:"#5f6b73",font:{size:11}}},
+          y:{grid:{color:GRID},ticks:{color:"#5f6b73",font:{size:11}}}}};
+
+new Chart(document.getElementById("trend"),{data:{labels:WK.map(w=>"W"+w[0]),
+  datasets:[
+    {type:"line",label:"Rides",data:WK.map(w=>w[1]),borderColor:TEAL,backgroundColor:"rgba(27,158,138,.12)",
+     fill:true,tension:.35,yAxisID:"y",pointRadius:0,borderWidth:2},
+    {type:"line",label:"Temp °C",data:WK.map(w=>w[2]),borderColor:CORAL,borderDash:[5,4],
+     tension:.35,yAxisID:"y1",pointRadius:0,borderWidth:2}]},
+  options:{...baseOpts,scales:{x:baseOpts.scales.x,
+    y:{position:"left",grid:{color:GRID},ticks:{color:"#5f6b73",font:{size:11}}},
+    y1:{position:"right",grid:{display:false},ticks:{color:CORAL,font:{size:11}}}}}});
+
+new Chart(document.getElementById("dow"),{type:"bar",
+  data:{labels:["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],
+    datasets:[{data:DOW,backgroundColor:DOW.map((_,i)=>i>=5?CORAL:TEAL),borderRadius:5}]},
+  options:baseOpts});
+
+new Chart(document.getElementById("mon"),{type:"line",
+  data:{labels:["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"],
+    datasets:[{data:MON,borderColor:TEAL,backgroundColor:"rgba(27,158,138,.12)",fill:true,
+      tension:.35,pointRadius:3,pointBackgroundColor:TEAL,borderWidth:2}]},
+  options:baseOpts});
+
+new Chart(document.getElementById("stations"),{type:"bar",
+  data:{labels:TOP.map(t=>t[0]),datasets:[{data:TOP.map(t=>t[1]),backgroundColor:TEAL,borderRadius:5}]},
+  options:{...baseOpts,indexAxis:"y",
+    scales:{x:{grid:{color:GRID},ticks:{color:"#5f6b73",font:{size:11}}},
+            y:{grid:{display:false},ticks:{color:"#23303a",font:{size:11}}}}}});
+</script>
+</body>
+</html>
